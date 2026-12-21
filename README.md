@@ -29,8 +29,6 @@ The admin console is under **Account → Admin console** when signed in as admin
 - **Order alerts:** because delivery outcomes are deterministic per order, every future status change is scheduled as a local OS notification (`lib/services/order_alerts.dart`). They fire even when the app is closed. No push server is used.
 - **Loyalty:** 1 point per ৳100 is credited on delivery, multiplied by tier (Bronze, Silver, Gold). Points are redeemable at checkout (1 pt = ৳1, max 20% of subtotal) and reversed on refunds. Rules are in `lib/state/loyalty.dart`.
 - **Delivery map:** order tracking shows a drawn, simulated city map with the rider moving along the route. No map SDK or network is used.
-- - **Reset:** Account → Settings → Reset demo data, or the Admin console.
+- **Reset:** Account → Settings → Reset demo data, or the Admin console.
 
-## Moving to a real backend
-
-Controllers in `lib/state/` are the only code that touches `LocalStore`. To add a server, replace those calls with API calls, and move `advanceOrder` to a server-side scheduler.
+Simora is intentionally backend-free: no servers, APIs or cloud databases.
