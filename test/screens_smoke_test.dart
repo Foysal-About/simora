@@ -2,6 +2,7 @@
 // and fails on layout overflows or build exceptions. Network images/fonts are
 // unavailable in tests, so errors from those are ignored.
 import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/services.dart';
 
@@ -13,7 +14,13 @@ import 'package:simora/app.dart';
 import 'package:simora/core/theme.dart';
 import 'package:simora/data/local_store.dart';
 import 'package:simora/data/models.dart';
+import 'package:flutter/rendering.dart';
 import 'package:simora/features/account/account_screen.dart';
+import 'package:simora/features/account/shopping_history_screen.dart';
+import 'package:simora/features/compare/compare_screen.dart';
+import 'package:simora/features/offers/offers_screen.dart';
+import 'package:simora/features/rewards/rewards_screen.dart';
+import 'package:simora/services/order_alerts.dart';
 import 'package:simora/features/account/address_screens.dart';
 import 'package:simora/features/account/profile_screen.dart';
 import 'package:simora/features/account/settings_screen.dart';
@@ -104,6 +111,19 @@ void main() {
         }
         await l.load();
       }
+      Future<void> loadFont(String family, String path) async {
+        final f = File(path);
+        if (!f.existsSync()) return;
+        final b = f.readAsBytesSync();
+        await (FontLoader(family)..addFont(Future.value(ByteData.view(b.buffer)))).load();
+      }
+
+      await loadFont('MaterialIcons', '$fonts/MaterialIcons-Regular.otf');
+      final lucide = Directory('${Platform.environment['HOME']}/.pub-cache/hosted/pub.dev')
+          .listSync()
+          .where((d) => d.path.contains('lucide_icons_flutter-'))
+          .firstOrNull;
+      if (lucide != null) await loadFont('packages/lucide_icons_flutter/Lucide', '${lucide.path}/assets/lucide.ttf');
     });
 
     tester.view.physicalSize = const Size(360 * 3, 740 * 3);
@@ -121,9 +141,10 @@ void main() {
 
     Future<void> check(String name, Widget screen) async {
       final before = failures.length;
-      await tester.pumpWidget(MultiProvider(
+      await tester.pumpWidget(RepaintBoundary(key: const ValueKey('shot'), child: MultiProvider(
         providers: [
           Provider.value(value: store),
+          Provider.value(value: OrderAlerts()),
           ChangeNotifierProvider.value(value: settings),
           ChangeNotifierProvider.value(value: catalog),
           ChangeNotifierProvider.value(value: notifications),
@@ -140,9 +161,18 @@ void main() {
           ),
           home: screen,
         ),
-      ));
+      )));
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 400));
+      }
+      final shots = Platform.environment['SIMORA_SHOTS'];
+      if (shots != null) {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+        await tester.runAsync(() async {
+          final img = await boundary.toImage(pixelRatio: 1.5);
+          final png = await img.toByteData(format: ImageByteFormat.png);
+          File('$shots/${name.replaceAll(RegExp(r'[^A-Za-z0-9]'), '_')}.png').writeAsBytesSync(png!.buffer.asUint8List());
+        });
       }
       final ex = tester.takeException();
       if (ex != null && !_ignorable('$ex')) failures.add('$ex'.split('\n').first);
@@ -188,6 +218,12 @@ void main() {
     await check('Transactions', const TransactionsScreen());
     await check('Settings', const SettingsScreen());
     await check('Notifications', const NotificationsScreen());
+    shopping.toggleCompare(p.id);
+    shopping.toggleCompare(catalog.products.firstWhere((x) => x.categoryId == p.categoryId && x.id != p.id).id);
+    await check('Compare', const CompareScreen());
+    await check('Offers', const OffersScreen());
+    await check('Rewards', const RewardsScreen());
+    await check('ShoppingHistory', const ShoppingHistoryScreen());
 
     // Admin
     auth.logout();

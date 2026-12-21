@@ -6,16 +6,21 @@ import '../../app.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../state/auth_controller.dart';
+import '../../state/loyalty.dart';
 import '../../state/notifications_controller.dart';
 import '../../state/orders_controller.dart';
 import '../../state/shopping_controller.dart';
 import '../../widgets/common.dart';
 import '../admin/admin_shell.dart';
 import '../auth/login_screen.dart';
+import '../compare/compare_screen.dart';
 import '../notifications/notifications_screen.dart';
+import '../offers/offers_screen.dart';
+import '../rewards/rewards_screen.dart';
 import 'address_screens.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
+import 'shopping_history_screen.dart';
 import 'transactions_screen.dart';
 import 'wishlist_screen.dart';
 
@@ -61,6 +66,16 @@ class AccountScreen extends StatelessWidget {
                 ),
               ),
             ],
+            const _SectionLabel('Rewards'),
+            _Group(children: [
+              _Tile(
+                icon: LucideIcons.award,
+                title: 'Simora Rewards',
+                trailing: Text('${user.points} pts', style: context.text.bodySmall),
+                onTap: () => push(context, const RewardsScreen()),
+              ),
+              _Tile(icon: LucideIcons.chartColumn, title: 'Shopping history', onTap: () => push(context, const ShoppingHistoryScreen())),
+            ]),
             const _SectionLabel('Shopping'),
             _Group(children: [
               _Tile(
@@ -88,6 +103,16 @@ class AccountScreen extends StatelessWidget {
               ),
             ]),
           ],
+          const _SectionLabel('Discover'),
+          _Group(children: [
+            _Tile(icon: LucideIcons.ticketPercent, title: 'Offers & coupons', onTap: () => push(context, const OffersScreen())),
+            _Tile(
+              icon: LucideIcons.gitCompareArrows,
+              title: 'Compare products',
+              trailing: _count(context, context.select<ShoppingController, int>((s) => s.compare.length)),
+              onTap: () => push(context, const CompareScreen()),
+            ),
+          ]),
           const _SectionLabel('Preferences'),
           _Group(children: [
             _Tile(icon: LucideIcons.settings, title: 'Settings', onTap: () => push(context, const SettingsScreen())),
@@ -220,6 +245,23 @@ class _ProfileHeader extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(user.email, style: context.text.bodySmall, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: Gap.sm),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(100),
+                    onTap: () => push(context, const RewardsScreen()),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Pill(tierFor(user.lifetimePoints).label, color: context.colors.warning, icon: LucideIcons.award),
+                        const SizedBox(width: Gap.sm),
+                        Flexible(
+                          child: Text('${user.points} pts',
+                              style: context.text.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: context.scheme.onSurface),
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

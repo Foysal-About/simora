@@ -6,6 +6,8 @@ class SettingsController extends ChangeNotifier {
   final LocalStore _store;
   ThemeMode themeMode = ThemeMode.system;
   bool haptics = true;
+  bool orderAlerts = true; // OS notifications for order updates
+  bool alertsAsked = false; // permission prompt shown once
   List<String> recentSearches = [];
 
   SettingsController(this._store) {
@@ -13,12 +15,20 @@ class SettingsController extends ChangeNotifier {
     if (j != null) {
       themeMode = ThemeMode.values.byName(j['themeMode'] ?? 'system');
       haptics = j['haptics'] ?? true;
+      orderAlerts = j['orderAlerts'] ?? true;
+      alertsAsked = j['alertsAsked'] ?? false;
       recentSearches = List<String>.from(j['recentSearches'] ?? const []);
     }
   }
 
   void _save() {
-    _store.write('settings', {'themeMode': themeMode.name, 'haptics': haptics, 'recentSearches': recentSearches});
+    _store.write('settings', {
+      'themeMode': themeMode.name,
+      'haptics': haptics,
+      'orderAlerts': orderAlerts,
+      'alertsAsked': alertsAsked,
+      'recentSearches': recentSearches,
+    });
     notifyListeners();
   }
 
@@ -32,6 +42,16 @@ class SettingsController extends ChangeNotifier {
 
   void setHaptics(bool v) {
     haptics = v;
+    _save();
+  }
+
+  void setOrderAlerts(bool v) {
+    orderAlerts = v;
+    _save();
+  }
+
+  void markAlertsAsked() {
+    alertsAsked = true;
     _save();
   }
 

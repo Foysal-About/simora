@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'app.dart';
 import 'data/local_store.dart';
+import 'services/order_alerts.dart';
 import 'state/auth_controller.dart';
 import 'state/catalog_controller.dart';
 import 'state/notifications_controller.dart';
@@ -26,9 +27,27 @@ Future<void> main() async {
   final orders = OrdersController(store, catalog, notifications, auth)..seedDemo();
   orders.start();
 
+  // OS notifications: reschedule whenever orders, the user or settings change.
+  final alerts = OrderAlerts();
+  await alerts.init();
+  void syncAlerts() {
+    final events = orders.upcomingEvents(auth.current?.id);
+    if (events.isNotEmpty && settings.orderAlerts && !settings.alertsAsked) {
+      settings.markAlertsAsked();
+      alerts.requestPermission();
+    }
+    alerts.sync(events, orders.noticeTitle, enabled: settings.orderAlerts);
+  }
+
+  orders.addListener(syncAlerts);
+  auth.addListener(syncAlerts);
+  settings.addListener(syncAlerts);
+  syncAlerts();
+
   runApp(MultiProvider(
     providers: [
       Provider.value(value: store),
+      Provider.value(value: alerts),
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: catalog),
       ChangeNotifierProvider.value(value: notifications),

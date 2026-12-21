@@ -10,6 +10,7 @@ import '../../data/models.dart';
 import '../../state/auth_controller.dart';
 import '../../state/catalog_controller.dart';
 import '../../state/notifications_controller.dart';
+import '../../state/orders_controller.dart';
 import '../../state/shopping_controller.dart';
 import '../../widgets/auth_gate.dart';
 import '../../widgets/common.dart';
@@ -19,6 +20,7 @@ import '../account/wishlist_screen.dart';
 import '../explore/filter_sheets.dart';
 import '../explore/search_screen.dart';
 import '../notifications/notifications_screen.dart';
+import '../offers/offers_screen.dart';
 import '../product/flash_countdown.dart';
 import '../product/product_list_screen.dart';
 
@@ -61,6 +63,8 @@ class _HomeScreenState extends State<HomeScreen> {
     context.select<ShoppingController, String>((s) => s.recentlyViewed.join(','));
     final recentIds = context.read<ShoppingController>().recentlyViewed;
     final recent = [for (final id in recentIds) ?catalog.byId(id)].where((p) => p.active).toList();
+    final shop = context.watch<ShoppingController>();
+    final myOrders = context.watch<OrdersController>().forUser(userId); // newest first
 
     return Scaffold(
       appBar: AppBar(
@@ -90,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: SearchFieldButton(onTap: () => push(context, const SearchScreen())),
               ),
             ),
-            if (_loading || !catalog.loaded) ..._skeleton() else ..._content(catalog, recent),
+            if (_loading || !catalog.loaded) ..._skeleton() else ..._content(catalog, recent, shop, myOrders),
           ],
         ),
       ),
@@ -120,9 +124,22 @@ class _HomeScreenState extends State<HomeScreen> {
         const ProductGridSkeleton(),
       ];
 
-  List<Widget> _content(CatalogController catalog, List<Product> recent) {
+  List<Widget> _content(CatalogController catalog, List<Product> recent, ShoppingController shop, List<Order> myOrders) {
     final tab = context.read<ShellTab>();
     final flash = catalog.flashSale;
+    final purchased = [for (final o in myOrders) for (final i in o.items) i.productId];
+    final recommended = catalog.recommend(
+      [...shop.recentlyViewed, ...shop.wishlist, ...purchased],
+      exclude: {for (final i in shop.cartItems) i.productId},
+    );
+    final buyAgain = <Product>[];
+    for (final o in myOrders.where((o) => o.status == OrderStatus.delivered)) {
+      for (final i in o.items) {
+        final p = catalog.byId(i.productId);
+        if (p != null && p.active && !buyAgain.contains(p)) buyAgain.add(p);
+      }
+    }
+    final coupons = catalog.activeCoupons.length;
     return [
       SliverToBoxAdapter(child: _Banners(onOpenList: _openList)),
       SliverToBoxAdapter(
@@ -170,6 +187,30 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+      SliverToBoxAdapter(
+        child: Panel(
+          margin: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, 0),
+          padding: const EdgeInsets.symmetric(horizontal: Gap.lg, vertical: Gap.md),
+          onTap: () => push(context, const OffersScreen()),
+          child: Row(
+            children: [
+              Icon(LucideIcons.ticketPercent, size: 20, color: context.colors.sale),
+              const SizedBox(width: Gap.md),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: 'Offers & coupons', style: context.text.titleSmall),
+                    TextSpan(text: '  ·  $coupons active', style: context.text.bodySmall),
+                  ]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Icon(LucideIcons.chevronRight, size: 18, color: context.colors.muted),
+            ],
+          ),
+        ),
+      ),
       if (flash.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: SectionHeader(
@@ -181,6 +222,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         SliverToBoxAdapter(child: ProductRail(flash)),
       ],
+      ..._rail('Buy again', 'From your delivered orders', buyAgain),
+      ..._rail('Recommended for you', 'Based on what you browse and buy', recommended),
       ..._rail('Featured', 'Hand-picked for you', catalog.featured),
       ..._rail('Trending now', 'Best sellers this week', catalog.trending.take(12).toList()),
       ..._rail('New arrivals', null, catalog.newArrivals.take(12).toList()),

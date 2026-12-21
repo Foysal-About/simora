@@ -12,7 +12,10 @@ class ShoppingController extends ChangeNotifier {
   List<CartItem> _items = [];
   List<String> wishlist = [];
   List<String> recentlyViewed = [];
+  List<String> compare = []; // up to [maxCompare] product ids
   Coupon? coupon;
+
+  static const maxCompare = 3;
 
   ShoppingController(this._store, this.catalog) {
     final j = _store.read('shopping') as Map<String, dynamic>?;
@@ -20,6 +23,7 @@ class ShoppingController extends ChangeNotifier {
       _items = [for (final i in j['cart'] ?? const []) CartItem.fromJson(i)];
       wishlist = List<String>.from(j['wishlist'] ?? const []);
       recentlyViewed = List<String>.from(j['recent'] ?? const []);
+      compare = List<String>.from(j['compare'] ?? const []);
       final code = j['coupon'] as String?;
       if (code != null) coupon = catalog.coupons.where((c) => c.code == code).firstOrNull;
     }
@@ -31,6 +35,7 @@ class ShoppingController extends ChangeNotifier {
       'cart': [for (final i in _items) i.toJson()],
       'wishlist': wishlist,
       'recent': recentlyViewed,
+      'compare': compare,
       'coupon': coupon?.code,
     });
     notifyListeners();
@@ -39,11 +44,12 @@ class ShoppingController extends ChangeNotifier {
   /// Drop references to products the admin deleted.
   void _dropMissing() {
     if (!catalog.loaded) return;
-    final before = _items.length + wishlist.length + recentlyViewed.length;
+    final before = _items.length + wishlist.length + recentlyViewed.length + compare.length;
     _items.removeWhere((i) => catalog.byId(i.productId) == null);
     wishlist = wishlist.where((id) => catalog.byId(id) != null).toList();
     recentlyViewed = recentlyViewed.where((id) => catalog.byId(id) != null).toList();
-    if (before != _items.length + wishlist.length + recentlyViewed.length) _save();
+    compare = compare.where((id) => catalog.byId(id) != null).toList();
+    if (before != _items.length + wishlist.length + recentlyViewed.length + compare.length) _save();
   }
 
   // -------------------------------------------------------------- cart
@@ -171,6 +177,27 @@ class ShoppingController extends ChangeNotifier {
     _save();
   }
 
+  // -------------------------------------------------------------- compare
+
+  bool isCompared(String id) => compare.contains(id);
+
+  /// Toggles a product in the comparison. Returns an error when the list is full.
+  String? toggleCompare(String id) {
+    if (compare.contains(id)) {
+      compare = compare.where((x) => x != id).toList();
+    } else {
+      if (compare.length >= maxCompare) return 'You can compare up to $maxCompare products';
+      compare = [...compare, id];
+    }
+    _save();
+    return null;
+  }
+
+  void clearCompare() {
+    compare = [];
+    _save();
+  }
+
   void clearRecent() {
     recentlyViewed = [];
     _save();
@@ -180,6 +207,7 @@ class ShoppingController extends ChangeNotifier {
     _items = [];
     wishlist = [];
     recentlyViewed = [];
+    compare = [];
     coupon = null;
     notifyListeners();
   }

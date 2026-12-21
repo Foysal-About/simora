@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../state/auth_controller.dart';
+import '../../state/catalog_controller.dart';
 import '../../state/orders_controller.dart';
 import '../../widgets/common.dart';
 import 'admin_common.dart';
@@ -23,7 +24,10 @@ class AdminDashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ordersCtl = context.watch<OrdersController>();
-    final customers = context.select<AuthController, int>((a) => a.customers.length);
+    final auth = context.watch<AuthController>();
+    final customers = auth.customers.length;
+    final pointsOutstanding = auth.customers.fold(0, (s, u) => s + u.points);
+    final catalog = context.read<CatalogController>();
     final orders = ordersCtl.orders;
     final sales = orders.where(countsAsSale).toList();
     final revenue = sales.fold(0, (s, o) => s + o.total);
@@ -55,6 +59,17 @@ class AdminDashboard extends StatelessWidget {
       }
     }
     final top = units.values.toList()..sort((a, b) => b.$2.compareTo(a.$2));
+    final pointsRedeemed = sales.fold(0, (s, o) => s + o.pointsUsed);
+
+    // Gross item revenue per category (before order-level discounts).
+    final byCategory = <String, int>{};
+    for (final o in sales) {
+      for (final i in o.items) {
+        final c = catalog.byId(i.productId)?.categoryId ?? 'other';
+        byCategory[c] = (byCategory[c] ?? 0) + i.total;
+      }
+    }
+    final catRows = byCategory.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
     final byMethod = <PaymentMethod, int>{};
     for (final o in sales) {
@@ -102,6 +117,8 @@ class AdminDashboard extends StatelessWidget {
                 StatTile(label: 'Active deliveries', value: '$active', icon: LucideIcons.truck, color: context.colors.info),
                 StatTile(label: 'Customers', value: '$customers', icon: LucideIcons.users),
                 StatTile(label: 'Refunded', value: money(refunds), icon: LucideIcons.rotateCcw, color: context.colors.warning),
+                StatTile(label: 'Points outstanding', value: '$pointsOutstanding', icon: LucideIcons.award, color: context.colors.warning),
+                StatTile(label: 'Points redeemed', value: '$pointsRedeemed', icon: LucideIcons.ticketPercent),
               ],
             ),
           ),
@@ -115,6 +132,21 @@ class AdminDashboard extends StatelessWidget {
                     for (final s in OrderStatus.values)
                       if (byStatus[s] != null)
                         HBar(label: s.label, value: byStatus[s]!, max: byStatus.values.reduce((a, b) => a > b ? a : b), color: statusColor(context, s)),
+                  ]),
+          ),
+          const SectionHeader('Revenue by category', subtitle: 'Item value, before order discounts'),
+          Panel(
+            child: catRows.isEmpty
+                ? const Text('No sales yet')
+                : Column(children: [
+                    for (final e in catRows.take(6))
+                      HBar(
+                        label: catalog.categoryById(e.key)?.name ?? 'Other',
+                        value: e.value,
+                        max: catRows.first.value,
+                        color: context.scheme.primary,
+                        valueLabel: money(e.value),
+                      ),
                   ]),
           ),
           const SectionHeader('Top products', subtitle: 'By units sold'),
@@ -222,7 +254,8 @@ class HBar extends StatelessWidget {
   final int max;
   final Color color;
   final String suffix;
-  const HBar({super.key, required this.label, required this.value, required this.max, required this.color, this.suffix = ''});
+  final String? valueLabel; // overrides "$value$suffix", e.g. money
+  const HBar({super.key, required this.label, required this.value, required this.max, required this.color, this.suffix = '', this.valueLabel});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -231,8 +264,9 @@ class HBar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Expanded(child: Text(label, style: context.text.bodyMedium)),
-              Text('$value$suffix', style: context.text.titleSmall),
+              Expanded(child: Text(label, style: context.text.bodyMedium, overflow: TextOverflow.ellipsis)),
+              const SizedBox(width: Gap.sm),
+              Text(valueLabel ?? '$value$suffix', style: context.text.titleSmall),
             ]),
             const SizedBox(height: 4),
             ClipRRect(

@@ -8,7 +8,9 @@ import 'features/account/account_screen.dart';
 import 'features/cart/cart_screen.dart';
 import 'features/explore/explore_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/orders/order_detail_screen.dart';
 import 'features/orders/orders_screen.dart';
+import 'services/order_alerts.dart';
 import 'state/auth_controller.dart';
 import 'state/catalog_controller.dart';
 import 'state/notifications_controller.dart';
@@ -32,6 +34,9 @@ class ShellTab extends ValueNotifier<int> {
   }
 }
 
+/// Root navigator, used to open an order from a notification tap.
+final navigatorKey = GlobalKey<NavigatorState>();
+
 class SimoraApp extends StatelessWidget {
   const SimoraApp({super.key});
 
@@ -39,6 +44,7 @@ class SimoraApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final mode = context.select<SettingsController, ThemeMode>((s) => s.themeMode);
     return MaterialApp(
+      navigatorKey: navigatorKey,
       title: 'Simora',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
@@ -61,6 +67,18 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final alerts = context.read<OrderAlerts>();
+    void open(String id) {
+      if (context.read<OrdersController>().byId(id) == null) return;
+      navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => OrderDetailScreen(orderId: id)));
+    }
+
+    alerts.onOpenOrder = open;
+    final launchId = alerts.launchOrderId;
+    if (launchId != null) {
+      alerts.launchOrderId = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => open(launchId));
+    }
   }
 
   @override

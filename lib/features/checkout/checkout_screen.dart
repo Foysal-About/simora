@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../state/auth_controller.dart';
 import '../../state/catalog_controller.dart';
+import '../../state/loyalty.dart';
 import '../../state/orders_controller.dart';
 import '../../state/shopping_controller.dart';
 import '../../widgets/auth_gate.dart';
@@ -33,6 +34,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   PaymentMethod _payment = PaymentMethod.cod;
   bool _itemsOpen = false;
   bool _placing = false;
+  bool _usePoints = false;
   Coupon? _buyNowCoupon;
   String? _promoError;
   final _promo = TextEditingController();
@@ -63,6 +65,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           unitPrice: catalog.byId(i.productId) == null ? i.unitPrice : catalog.unitPrice(catalog.byId(i.productId)!, i.variant),
         ),
     ];
+  }
+
+  /// Points applied to this order: within loyalty limits and never below a ৳0 item total.
+  int _pointsFor(AppUser? user, int subtotal, int discount) {
+    if (!_usePoints || user == null) return 0;
+    return maxRedeemable(user.points, subtotal).clamp(0, (subtotal - discount).clamp(0, subtotal));
   }
 
   void _applyPromo(ShoppingController shop, int subtotal) {
@@ -137,7 +145,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final subtotal = items.fold(0, (s, i) => s + i.unitPrice * i.qty);
     final discount = coupon?.discountFor(subtotal) ?? 0;
     final shipping = shippingFee(_delivery, subtotal, coupon);
-    final total = subtotal - discount + shipping;
+    final points = _pointsFor(user, subtotal, discount);
+    final total = subtotal - discount - points + shipping;
 
     setState(() => _placing = true);
     PaymentResult? result;
@@ -191,6 +200,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       couponCode: coupon?.code,
       paymentDetail: result?.detail ?? '',
       paymentRef: result?.reference,
+      pointsUsed: points,
     );
     if (!_isBuyNow) shop.clearCart();
     haptic(context, strong: true);
@@ -210,7 +220,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final subtotal = items.fold(0, (s, i) => s + i.unitPrice * i.qty);
     final discount = coupon?.discountFor(subtotal) ?? 0;
     final shipping = shippingFee(_delivery, subtotal, coupon);
-    final total = subtotal - discount + shipping;
+    final points = _pointsFor(user, subtotal, discount);
+    final total = subtotal - discount - points + shipping;
     final count = items.fold(0, (s, i) => s + i.qty);
 
     return Scaffold(
@@ -307,6 +318,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   onApply: () => _applyPromo(shop, subtotal),
                   onRemove: () => _isBuyNow ? setState(() => _buyNowCoupon = null) : shop.removeCoupon(),
                 ),
+                const SectionHeader('Simora Points'),
+                if (user != null) _PointsPanel(user: user, subtotal: subtotal, total: total, use: _usePoints, onChanged: (v) => setState(() => _usePoints = v)),
                 const SizedBox(height: Gap.lg),
                 Panel(
                   padding: EdgeInsets.zero,
@@ -347,6 +360,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   child: Column(children: [
                     KV('Subtotal', money(subtotal)),
                     if (discount > 0) KV('Discount (${coupon!.code})', '-${money(discount)}', valueColor: context.colors.success),
+                    if (points > 0) KV('Points ($points)', '-${money(points)}', valueColor: context.colors.success),
                     KV('Delivery (${_delivery.label})', shipping == 0 ? 'Free' : money(shipping)),
                     const Divider(height: Gap.xl),
                     KV('Total payable', money(total), bold: true),
@@ -361,6 +375,54 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               label: _placing ? 'Processing…' : (_payment == PaymentMethod.cod ? 'Place order' : 'Pay & place order'),
               onPressed: _placing ? null : _place,
             ),
+    );
+  }
+}
+
+class _PointsPanel extends StatelessWidget {
+  final AppUser user;
+  final int subtotal, total;
+  final bool use;
+  final ValueChanged<bool> onChanged;
+  const _PointsPanel({required this.user, required this.subtotal, required this.total, required this.use, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final tier = tierFor(user.lifetimePoints);
+    final usable = maxRedeemable(user.points, subtotal);
+    final earn = pointsToEarn(total, tier);
+    return Panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(LucideIcons.coins, size: 22, color: context.colors.warning),
+          const SizedBox(width: Gap.md),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${user.points} points', style: context.text.titleSmall),
+              Text('${tier.label} member · 1 point = ৳1', style: context.text.bodySmall),
+            ]),
+          ),
+          if (usable > 0)
+            Switch(
+              value: use,
+              onChanged: (v) {
+                haptic(context);
+                onChanged(v);
+              },
+            ),
+        ]),
+        const SizedBox(height: Gap.sm),
+        Text(
+          usable > 0
+              ? 'Use $usable points · −${money(usable)}'
+              : user.points < minRedeem
+                  ? 'Collect at least $minRedeem points to redeem. You have ${user.points}.'
+                  : 'Points can cover up to ${(maxRedeemShare * 100).round()}% of the subtotal. This order is too small to redeem.',
+          style: context.text.bodyMedium?.copyWith(color: usable > 0 ? null : context.colors.muted),
+        ),
+        const SizedBox(height: 4),
+        Text("You'll earn ~$earn points on delivery", style: context.text.bodySmall?.copyWith(color: context.colors.success)),
+      ]),
     );
   }
 }

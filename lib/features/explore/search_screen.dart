@@ -7,6 +7,7 @@ import '../../state/catalog_controller.dart';
 import '../../state/settings_controller.dart';
 import '../../widgets/common.dart';
 import '../../widgets/product_card.dart';
+import '../compare/compare_pill.dart';
 import 'filter_sheets.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -79,7 +80,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         actions: const [SizedBox(width: Gap.lg)],
       ),
-      body: _query.trim().isEmpty ? _suggestions(catalog) : _results(catalog),
+      body: CompareOverlay(child: _query.trim().isEmpty ? _suggestions(catalog) : _results(catalog)),
     );
   }
 
@@ -150,7 +151,7 @@ class _SearchScreenState extends State<SearchScreen> {
           )
         else
           ProductSliverGrid(results),
-        const SliverToBoxAdapter(child: SizedBox(height: Gap.xl)),
+        SliverToBoxAdapter(child: SizedBox(height: Gap.xl + 56 + MediaQuery.paddingOf(context).bottom)), // room for compare pill
       ],
     );
   }

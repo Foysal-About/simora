@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../state/auth_controller.dart';
 import '../../state/orders_controller.dart';
 import '../../widgets/common.dart';
+import '../rewards/rewards_screen.dart';
 import 'admin_common.dart';
 import 'admin_dashboard.dart';
 import 'admin_orders.dart';
@@ -139,6 +140,21 @@ class AdminCustomerDetailScreen extends StatelessWidget {
               ),
             ]),
           ),
+          AdminLabel('Loyalty'),
+          TierCard(user: u),
+          const SizedBox(height: Gap.md),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Gap.lg),
+            child: OutlinedButton.icon(
+              onPressed: () => _adjustPoints(context, u),
+              icon: const Icon(LucideIcons.slidersHorizontal, size: 16),
+              label: const Text('Adjust points'),
+            ),
+          ),
+          if (u.pointsLog.isNotEmpty) ...[
+            const SizedBox(height: Gap.md),
+            PointsLedger(entries: u.pointsLog, limit: 10),
+          ],
           AdminLabel('Addresses (${u.addresses.length})'),
           if (u.addresses.isEmpty)
             Padding(padding: const EdgeInsets.symmetric(horizontal: Gap.lg), child: Text('No saved addresses', style: context.text.bodySmall))
@@ -164,6 +180,92 @@ class AdminCustomerDetailScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> _adjustPoints(BuildContext context, AppUser u) => showAppSheet(
+      context,
+      builder: (c) => _AdjustPointsSheet(user: u),
+    );
+
+class _AdjustPointsSheet extends StatefulWidget {
+  final AppUser user;
+  const _AdjustPointsSheet({required this.user});
+
+  @override
+  State<_AdjustPointsSheet> createState() => _AdjustPointsSheetState();
+}
+
+class _AdjustPointsSheetState extends State<_AdjustPointsSheet> {
+  final _form = GlobalKey<FormState>();
+  final _amount = TextEditingController();
+  final _reason = TextEditingController();
+  bool _add = true;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_form.currentState!.validate()) return;
+    final n = int.parse(_amount.text.trim());
+    final delta = _add ? n : -n;
+    final nav = Navigator.of(context);
+    final ok = adminRun(context, () => context.read<AuthController>().adjustPoints(widget.user.id, delta, _reason.text.trim()),
+        success: '${_add ? 'Added' : 'Removed'} $n points');
+    if (ok) nav.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Adjust points', style: context.text.titleMedium),
+                const SizedBox(height: 2),
+                Text('${widget.user.name} has ${widget.user.points} points', style: context.text.bodySmall),
+                const SizedBox(height: Gap.lg),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: true, icon: Icon(LucideIcons.circlePlus, size: 16), label: Text('Add')),
+                    ButtonSegment(value: false, icon: Icon(LucideIcons.circleMinus, size: 16), label: Text('Remove')),
+                  ],
+                  selected: {_add},
+                  onSelectionChanged: (v) => setState(() => _add = v.first),
+                ),
+                const SizedBox(height: Gap.md),
+                TextFormField(
+                  controller: _amount,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(hintText: 'Points'),
+                  validator: (v) {
+                    final n = int.tryParse((v ?? '').trim());
+                    if (n == null || n <= 0) return 'Enter a positive number';
+                    if (n > 100000) return 'Too many points';
+                    if (!_add && n > widget.user.points) return 'Balance is only ${widget.user.points}';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: Gap.md),
+                TextFormField(
+                  controller: _reason,
+                  decoration: const InputDecoration(hintText: 'Reason (shown to customer)'),
+                  maxLength: 80,
+                ),
+                const SizedBox(height: Gap.sm),
+                FilledButton(onPressed: _submit, child: const Text('Save')),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class KVTile extends StatelessWidget {

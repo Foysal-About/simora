@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../state/catalog_controller.dart';
 import '../../widgets/common.dart';
 import '../../widgets/product_card.dart';
+import '../compare/compare_pill.dart';
 import 'filter_sheets.dart';
 import 'search_screen.dart';
 
@@ -65,7 +66,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
         titleSpacing: Gap.lg,
         title: SearchFieldButton(onTap: () => push(context, const SearchScreen())),
       ),
-      body: RefreshIndicator(
+      body: CompareOverlay(
+        child: RefreshIndicator(
         onRefresh: () => Future.delayed(const Duration(milliseconds: 600), () {
           if (mounted) setState(() {});
         }),
@@ -109,9 +111,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
               )
             else
               ProductSliverGrid(results),
-            SliverToBoxAdapter(child: SizedBox(height: Gap.xl + MediaQuery.paddingOf(context).bottom)),
+            // Extra room for the floating compare pill.
+            SliverToBoxAdapter(child: SizedBox(height: Gap.xl + 56 + MediaQuery.paddingOf(context).bottom)),
           ],
         ),
+      ),
       ),
     );
   }

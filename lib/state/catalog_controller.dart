@@ -164,6 +164,29 @@ class CatalogController extends ChangeNotifier {
   List<Product> related(Product p) =>
       products.where((x) => x.categoryId == p.categoryId && x.id != p.id).take(10).toList();
 
+  /// Personal picks from browsing signals. [seedIds] are viewed / wished /
+  /// purchased products (most relevant first); [exclude] are never returned.
+  /// Scores category and brand affinity, then popularity; falls back to trending.
+  List<Product> recommend(List<String> seedIds, {Set<String> exclude = const {}, int limit = 12}) {
+    final cat = <String, double>{}, brand = <String, double>{};
+    for (var i = 0; i < seedIds.length && i < 30; i++) {
+      final p = byId(seedIds[i]);
+      if (p == null) continue;
+      final w = 1 / (1 + i * .15); // recent signals count more
+      cat[p.categoryId] = (cat[p.categoryId] ?? 0) + w;
+      brand[p.brand] = (brand[p.brand] ?? 0) + w;
+    }
+    final skip = {...exclude, ...seedIds};
+    if (cat.isEmpty) return trending.where((p) => !skip.contains(p.id)).take(limit).toList();
+    final maxSold = products.fold<int>(1, (m, p) => p.sold > m ? p.sold : m);
+    final scored = [
+      for (final p in products)
+        if (!skip.contains(p.id) && p.inStock)
+          (p, (cat[p.categoryId] ?? 0) * 3 + (brand[p.brand] ?? 0) * 2 + p.sold / maxSold + p.rating / 5),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    return [for (final s in scored.take(limit)) s.$1];
+  }
+
   List<String> brandsFor(Set<String> categoryIds) {
     final s = <String>{
       for (final p in products)

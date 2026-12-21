@@ -10,6 +10,7 @@ import '../data/models.dart';
 import 'auth_controller.dart';
 import 'catalog_controller.dart';
 import 'delivery_engine.dart';
+import 'loyalty.dart';
 import 'notifications_controller.dart';
 
 /// Orders, simulated payments/refunds and the delivery automation clock.
@@ -32,7 +33,13 @@ class OrdersController extends ChangeNotifier {
     if (c != null) config = DeliveryConfig.fromJson(c);
   }
 
+  bool _pointsDirty = false;
+
   void _save() {
+    if (_pointsDirty) {
+      auth.flush();
+      _pointsDirty = false;
+    }
     _store.write('orders', [for (final o in orders) o.toJson()]);
     _store.write('transactions', [for (final t in transactions) t.toJson()]);
     _store.write('delivery_config', config.toJson());
@@ -59,7 +66,7 @@ class OrdersController extends ChangeNotifier {
     final now = DateTime.now();
     var changed = false;
     for (final o in orders) {
-      final events = advanceOrder(o, config, now, _rng);
+      final events = advanceOrder(o, config, now);
       for (final e in events) {
         _onEvent(o, e);
       }
@@ -78,19 +85,22 @@ class OrdersController extends ChangeNotifier {
           o.paymentStatus = PaymentStatus.paid;
           _addTxn(o.userId, o.id, o.payment, o.total, TxnType.payment, 'Cash collected by ${o.courier.rider}', at: e.at);
         }
+        _awardPoints(o, e.at);
       case OrderStatus.cancelled:
         catalog.restoreStock(o.items);
         _refundIfPaid(o, at: e.at);
+        _returnPoints(o, e.at);
       case OrderStatus.returned:
         catalog.restoreStock(o.items);
       case OrderStatus.refunded:
         _refundIfPaid(o, at: e.at);
+        _returnPoints(o, e.at);
       default:
         break;
     }
     notifications.push(
       userId: o.userId,
-      title: _noticeTitle(e.status, o),
+      title: noticeTitle(e.status, o),
       body: e.note.isEmpty ? 'Order ${o.id}' : '${e.note} · ${o.id}',
       kind: NoticeKind.order,
       orderId: o.id,
@@ -99,7 +109,47 @@ class OrdersController extends ChangeNotifier {
     );
   }
 
-  String _noticeTitle(OrderStatus s, Order o) => switch (s) {
+  // -------------------------------------------------------------- loyalty
+
+  void _awardPoints(Order o, DateTime at) {
+    final u = auth.userById(o.userId);
+    if (u == null || o.pointsEarned > 0) return;
+    final pts = pointsToEarn(o.total, tierFor(u.lifetimePoints));
+    if (pts == 0) return;
+    o.pointsEarned = pts;
+    auth.applyPoints(u.id, pts, PointsKind.earn, 'Order ${o.id} delivered', orderId: o.id, at: at, save: false);
+    _pointsDirty = true;
+  }
+
+  /// Gives back redeemed points and takes back earned ones (cancel / refund). Idempotent.
+  void _returnPoints(Order o, DateTime at) {
+    final u = auth.userById(o.userId);
+    if (u == null) return;
+    final alreadyReturned = u.pointsLog.any((e) => e.orderId == o.id && e.kind == PointsKind.refund);
+    if (o.pointsUsed > 0 && !alreadyReturned) {
+      auth.applyPoints(u.id, o.pointsUsed, PointsKind.refund, 'Points returned for ${o.id}', orderId: o.id, at: at, save: false);
+      _pointsDirty = true;
+    }
+    if (o.pointsEarned > 0) {
+      auth.applyPoints(u.id, -o.pointsEarned, PointsKind.reversal, 'Points reversed for ${o.id}', orderId: o.id, at: at, save: false);
+      o.pointsEarned = 0;
+      _pointsDirty = true;
+    }
+  }
+
+  /// Future automatic events for the user's orders, soonest first. Used to
+  /// schedule OS notifications that fire even when the app is closed.
+  List<(Order, StatusEvent)> upcomingEvents(String? userId) {
+    if (userId == null || config.paused) return const [];
+    final out = <(Order, StatusEvent)>[
+      for (final o in forUser(userId))
+        if (!o.paused)
+          for (final e in projectEvents(o, config)) (o, e),
+    ]..sort((a, b) => a.$2.at.compareTo(b.$2.at));
+    return out;
+  }
+
+  String noticeTitle(OrderStatus s, Order o) => switch (s) {
         OrderStatus.placed => 'Order placed',
         OrderStatus.outForDelivery => 'Out for delivery · OTP ${o.deliveryOtp}',
         OrderStatus.delivered => 'Delivered! Enjoy your order',
@@ -169,9 +219,11 @@ class OrdersController extends ChangeNotifier {
     String? couponCode,
     String paymentDetail = '',
     String? paymentRef,
+    int pointsUsed = 0,
   }) {
     final now = DateTime.now();
     final subtotal = items.fold(0, (s, i) => s + i.total);
+    pointsUsed = pointsUsed.clamp(0, maxRedeemable(user.points, subtotal));
     final online = payment != PaymentMethod.cod;
     final o = Order(
       id: _orderNumber(),
@@ -187,6 +239,7 @@ class OrdersController extends ChangeNotifier {
       discount: discount,
       shipping: shipping,
       couponCode: couponCode,
+      pointsUsed: pointsUsed,
       placedAt: now,
       courier: _courier(address),
       deliveryOtp: randomDigits(4),
@@ -195,6 +248,10 @@ class OrdersController extends ChangeNotifier {
       stepStartedAt: now,
     );
     orders.insert(0, o);
+    if (pointsUsed > 0) {
+      auth.applyPoints(user.id, -pointsUsed, PointsKind.redeem, 'Redeemed on ${o.id}', orderId: o.id, at: now, save: false);
+      _pointsDirty = true;
+    }
     if (online) {
       _addTxn(user.id, o.id, payment, o.total, TxnType.payment, paymentDetail, ref: paymentRef, at: now);
     }
@@ -426,6 +483,7 @@ class OrdersController extends ChangeNotifier {
           ..cancelReason = 'Changed my mind'
           ..history.add(StatusEvent(OrderStatus.cancelled, t, 'Cancelled by you: Changed my mind'));
         _refundIfPaid(o, at: t);
+        _returnPoints(o, t);
       } else {
         final stop = OrderStatus.journey.indexOf(target == OrderStatus.refunded ? OrderStatus.delivered : target);
         for (var s = 1; s <= stop; s++) {
@@ -439,6 +497,7 @@ class OrdersController extends ChangeNotifier {
           o.paymentStatus = PaymentStatus.paid;
           _addTxn(u.id, o.id, method, o.total, TxnType.payment, 'Cash collected by ${o.courier.rider}', at: t);
         }
+        if (o.status == OrderStatus.delivered) _awardPoints(o, t);
         if (target == OrderStatus.refunded) {
           o.returnReason = 'Item not as described';
           for (final st in [OrderStatus.returnRequested, OrderStatus.returned, OrderStatus.refunded]) {
@@ -448,6 +507,8 @@ class OrdersController extends ChangeNotifier {
               ..history.add(StatusEvent(st, t, st == OrderStatus.refunded ? 'Refund issued to original payment method' : 'Return in progress'));
           }
           _refundIfPaid(o, at: t);
+          _returnPoints(o, t);
+        _returnPoints(o, t);
         }
       }
       o.stepStartedAt = t;

@@ -13,6 +13,7 @@ import '../../widgets/auth_gate.dart';
 import '../../widgets/common.dart';
 import '../../widgets/product_card.dart';
 import '../checkout/checkout_screen.dart';
+import '../compare/compare_screen.dart';
 import 'flash_countdown.dart';
 
 class ProductScreen extends StatefulWidget {
@@ -69,6 +70,23 @@ class _ProductScreenState extends State<ProductScreen> {
     toast(context, 'Added to cart', actionLabel: 'View cart', onAction: _goCart);
   }
 
+  void _toggleCompare(Product p) {
+    final shop = context.read<ShoppingController>();
+    final adding = !shop.isCompared(p.id);
+    final err = shop.toggleCompare(p.id);
+    if (err != null) {
+      toast(context, err, actionLabel: 'View', onAction: () => push(context, const CompareScreen()));
+      return;
+    }
+    haptic(context);
+    toast(
+      context,
+      adding ? 'Added to compare (${shop.compare.length}/${ShoppingController.maxCompare})' : 'Removed from compare',
+      actionLabel: shop.compare.isEmpty ? null : 'View',
+      onAction: () => push(context, const CompareScreen()),
+    );
+  }
+
   Future<void> _buyNow(Product p) async {
     if (_qty > p.stock) {
       toast(context, 'Only ${p.stock} in stock');
@@ -107,6 +125,9 @@ class _ProductScreenState extends State<ProductScreen> {
     final unit = catalog.unitPrice(p, _variant(p));
     final variantDelta = unit - p.finalPrice;
     final related = catalog.related(p);
+    final relatedIds = {for (final r in related) r.id};
+    final alsoLike = catalog.recommend([p.id, ...shop.recentlyViewed], exclude: {p.id, ...relatedIds}, limit: 10);
+    final compared = shop.isCompared(p.id);
     final maxQty = p.stock.clamp(1, 20);
     if (_qty > maxQty) _qty = maxQty;
 
@@ -211,6 +232,18 @@ class _ProductScreenState extends State<ProductScreen> {
                   ],
                   const SizedBox(height: Gap.sm),
                   _stockLabel(p),
+                  const SizedBox(height: Gap.md),
+                  OutlinedButton.icon(
+                    onPressed: () => _toggleCompare(p),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      foregroundColor: compared ? context.colors.success : null,
+                      side: BorderSide(color: compared ? context.colors.success : context.colors.border),
+                    ),
+                    icon: Icon(compared ? LucideIcons.check : LucideIcons.gitCompareArrows, size: 16),
+                    label: Text(compared ? 'Added to compare' : 'Compare', style: const TextStyle(fontSize: 13)),
+                  ),
                 ],
               ),
             ),
@@ -282,7 +315,8 @@ class _ProductScreenState extends State<ProductScreen> {
             const SizedBox(height: Gap.md),
             const SimulatedNote('Demo store: delivery is simulated. No real shipment or payment will take place.'),
             _reviews(p),
-            if (related.isNotEmpty) ...[const SectionHeader('You may also like'), ProductRail(related)],
+            if (related.isNotEmpty) ...[const SectionHeader('Similar products'), ProductRail(related)],
+            if (alsoLike.isNotEmpty) ...[const SectionHeader('You may also like'), ProductRail(alsoLike)],
           ],
         ),
       ),

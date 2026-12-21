@@ -6,6 +6,8 @@ import '../../app.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../state/auth_controller.dart';
+import '../../state/loyalty.dart';
 import '../../state/orders_controller.dart';
 import '../../widgets/common.dart';
 import '../orders/order_detail_screen.dart';
@@ -79,8 +81,15 @@ class OrderSuccessScreen extends StatelessWidget {
                         o.paymentStatus == PaymentStatus.paid ? 'Paid' : 'Pay on delivery',
                         valueColor: o.paymentStatus == PaymentStatus.paid ? context.colors.success : null,
                       ),
+                      if (o.pointsUsed > 0)
+                        KV('Points redeemed', '${o.pointsUsed} pts · -${money(o.pointsUsed)}', valueColor: context.colors.success),
                       const Divider(height: Gap.xl),
                       KV('Total', money(o.total), bold: true),
+                      KV(
+                        'Points on delivery',
+                        '~${pointsToEarn(o.total, tierFor(context.read<AuthController>().userById(o.userId)?.lifetimePoints ?? 0))} pts',
+                        valueColor: context.colors.success,
+                      ),
                     ]),
                   ),
                   const SizedBox(height: Gap.md),

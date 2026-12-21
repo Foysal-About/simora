@@ -8,10 +8,12 @@ import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../state/auth_controller.dart';
 import '../../state/catalog_controller.dart';
+import '../../state/loyalty.dart';
 import '../../state/orders_controller.dart';
 import '../../state/shopping_controller.dart';
 import '../../widgets/common.dart';
 import '../product/product_screen.dart';
+import 'delivery_map.dart';
 import 'invoice_screen.dart';
 import 'order_widgets.dart';
 
@@ -53,6 +55,10 @@ class OrderDetailScreen extends StatelessWidget {
           padding: const EdgeInsets.only(top: Gap.md, bottom: Gap.xxl),
           children: [
             _Header(o: o),
+            if (o.status != OrderStatus.cancelled) ...[
+              const SizedBox(height: Gap.md),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: Gap.lg), child: DeliveryMap(order: o)),
+            ],
             if (o.status == OrderStatus.outForDelivery) ...[const SizedBox(height: Gap.md), _OtpCard(o: o)],
             const SectionHeader('Tracking'),
             Panel(child: _Timeline(o: o, active: active)),
@@ -84,16 +90,7 @@ class OrderDetailScreen extends StatelessWidget {
               ),
             ),
             const SectionHeader('Courier', subtitle: 'Simulated courier details'),
-            Panel(
-              child: Column(children: [
-                KV('Company', o.courier.company),
-                KV('Rider', o.courier.rider),
-                CopyRow(label: 'Rider phone', value: o.courier.phone),
-                KV('Hub', o.courier.hub),
-                CopyRow(label: 'Tracking ID', value: o.trackingId),
-                KV('Method', o.delivery.label),
-              ]),
-            ),
+            _CourierCard(o: o),
             const SectionHeader('Shipping address'),
             Panel(
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -144,9 +141,14 @@ class OrderDetailScreen extends StatelessWidget {
                 const Divider(height: Gap.xl),
                 KV('Subtotal', money(o.subtotal)),
                 if (o.discount > 0) KV('Discount${o.couponCode == null ? '' : ' (${o.couponCode})'}', '-${money(o.discount)}', valueColor: context.colors.success),
+                if (o.pointsUsed > 0) KV('Points redeemed (${o.pointsUsed})', '-${money(o.pointsUsed)}', valueColor: context.colors.success),
                 KV('Delivery', o.shipping == 0 ? 'Free' : money(o.shipping)),
                 const SizedBox(height: 4),
                 KV('Total', money(o.total), bold: true),
+                if (o.pointsEarned > 0)
+                  KV('Points earned', '+${o.pointsEarned} pts', valueColor: context.colors.success)
+                else if (active)
+                  KV('Points on delivery', '~${_estimatedPoints(context, o)} pts'),
               ]),
             ),
             const SizedBox(height: Gap.md),
@@ -179,6 +181,91 @@ class OrderDetailScreen extends StatelessWidget {
           ),
         ),
       );
+}
+
+int _estimatedPoints(BuildContext context, Order o) =>
+    pointsToEarn(o.total, tierFor(context.read<AuthController>().userById(o.userId)?.lifetimePoints ?? 0));
+
+// ---------------------------------------------------------------- courier
+
+/// Courier is "assigned" once the order is packed (simulated dispatch).
+class _CourierCard extends StatelessWidget {
+  final Order o;
+  const _CourierCard({required this.o});
+
+  static const _assignedStates = {
+    OrderStatus.packed,
+    OrderStatus.shipped,
+    OrderStatus.inTransit,
+    OrderStatus.outForDelivery,
+    OrderStatus.delivered,
+    OrderStatus.deliveryFailed,
+  };
+
+  /// Stable 4.6–4.9 rating per order.
+  double get _rating => 4.6 + o.id.codeUnits.fold(0, (s, u) => s + u) % 4 / 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final assigned = o.history.any((e) => _assignedStates.contains(e.status));
+    final at = o.history.where((e) => _assignedStates.contains(e.status)).firstOrNull?.at;
+    final c = o.courier;
+    if (!assigned) {
+      final cancelled = o.status == OrderStatus.cancelled;
+      return Panel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: context.colors.subtle, shape: BoxShape.circle),
+              child: Icon(cancelled ? LucideIcons.userX : LucideIcons.userSearch, size: 20, color: context.colors.muted),
+            ),
+            const SizedBox(width: Gap.md),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(cancelled ? 'No courier assigned' : 'Assigning a courier…', style: context.text.titleSmall),
+                Text(
+                  cancelled ? 'This order was cancelled before dispatch.' : 'A rider is assigned once your order is packed.',
+                  style: context.text.bodySmall,
+                ),
+              ]),
+            ),
+          ]),
+          const Divider(height: Gap.xl),
+          CopyRow(label: 'Tracking ID', value: o.trackingId),
+          KV('Method', o.delivery.label),
+        ]),
+      );
+    }
+    final initials = c.rider.split(' ').where((p) => p.isNotEmpty).take(2).map((p) => p[0]).join();
+    return Panel(
+      child: Column(children: [
+        Row(children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: context.colors.info.withValues(alpha: .12),
+            child: Text(initials, style: TextStyle(fontWeight: FontWeight.w700, color: context.colors.info)),
+          ),
+          const SizedBox(width: Gap.md),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.rider, style: context.text.titleSmall),
+              Text('${c.company} · Motorbike', style: context.text.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
+          const SizedBox(width: Gap.sm),
+          Pill('★ ${_rating.toStringAsFixed(1)}', color: context.colors.warning),
+        ]),
+        const Divider(height: Gap.xl),
+        CopyRow(label: 'Rider phone', value: c.phone),
+        KV('Hub', c.hub),
+        CopyRow(label: 'Tracking ID', value: o.trackingId),
+        KV('Method', o.delivery.label),
+        if (at != null) KV('Assigned', dateTime(at)),
+      ]),
+    );
+  }
 }
 
 // ---------------------------------------------------------------- header

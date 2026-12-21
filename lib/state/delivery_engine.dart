@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import '../data/models.dart';
 
 /// Pure delivery simulation. Given an order and the current time, applies every
@@ -7,16 +5,19 @@ import '../data/models.dart';
 /// it was scheduled. Because state is derived from timestamps, orders keep
 /// "moving" while the app is closed: the next launch catches up exactly.
 ///
+/// Outcomes are deterministic per order (see [_attemptFails]), so the future
+/// can be projected exactly; used to schedule OS notifications ahead of time.
+///
 /// Returns the events applied, in order. Side effects (refunds, notifications,
 /// stock) are the caller's job.
-List<StatusEvent> advanceOrder(Order o, DeliveryConfig c, DateTime now, Random rng) {
+List<StatusEvent> advanceOrder(Order o, DeliveryConfig c, DateTime now) {
   final applied = <StatusEvent>[];
   if (o.paused || c.paused) return applied;
   for (var guard = 0; guard < 20; guard++) {
     if (!_isAutomatic(o.status)) break;
     final due = o.stepStartedAt.add(c.intervalFor(o.status));
     if (due.isAfter(now)) break;
-    final e = _next(o, c, due, rng);
+    final e = _next(o, c, due);
     o
       ..status = e.status
       ..stepStartedAt = due
@@ -32,10 +33,10 @@ bool _isAutomatic(OrderStatus s) =>
     s == OrderStatus.returnRequested ||
     s == OrderStatus.returned;
 
-StatusEvent _next(Order o, DeliveryConfig c, DateTime at, Random rng) {
+StatusEvent _next(Order o, DeliveryConfig c, DateTime at) {
   switch (o.status) {
     case OrderStatus.outForDelivery:
-      if (rng.nextInt(100) < c.failChance) {
+      if (_attemptFails(o, c)) {
         o.failedAttempts++;
         return StatusEvent(OrderStatus.deliveryFailed, at, 'Customer unreachable. Attempt ${o.failedAttempts} failed.');
       }
@@ -53,6 +54,22 @@ StatusEvent _next(Order o, DeliveryConfig c, DateTime at, Random rng) {
       final next = OrderStatus.journey[OrderStatus.journey.indexOf(o.status) + 1];
       return StatusEvent(next, at, journeyNote(next, o));
   }
+}
+
+/// Stable 0..99 roll for (order, attempt): FNV-1a, independent of Dart's hashCode.
+bool _attemptFails(Order o, DeliveryConfig c) {
+  var h = 0x811c9dc5;
+  for (final u in '${o.id}#${o.failedAttempts}'.codeUnits) {
+    h = ((h ^ u) * 0x01000193) & 0xffffffff;
+  }
+  return h % 100 < c.failChance;
+}
+
+/// Every automatic event still ahead for [o], with its scheduled time.
+/// Works on a copy; [o] is untouched. Empty when paused.
+List<StatusEvent> projectEvents(Order o, DeliveryConfig c) {
+  final copy = Order.fromJson(o.toJson());
+  return advanceOrder(copy, c, DateTime(9999));
 }
 
 String journeyNote(OrderStatus s, Order o) => switch (s) {

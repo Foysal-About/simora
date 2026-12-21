@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../state/catalog_controller.dart';
 import '../../widgets/common.dart';
 import '../../widgets/product_card.dart';
+import '../compare/compare_pill.dart';
 import '../explore/filter_sheets.dart';
 
 class ProductListScreen extends StatefulWidget {
@@ -25,7 +26,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
     final list = sortProducts(widget.products, _sort);
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
-      body: list.isEmpty
+      body: CompareOverlay(
+        child: list.isEmpty
           ? EmptyState(
               icon: LucideIcons.packageSearch,
               title: 'Nothing here yet',
@@ -39,9 +41,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
                   child: SortFilterBar(count: list.length, sort: _sort, onSort: (s) => setState(() => _sort = s)),
                 ),
                 ProductSliverGrid(list),
-                const SliverToBoxAdapter(child: SizedBox(height: Gap.xl)),
+                // Room for the floating compare pill.
+                SliverToBoxAdapter(child: SizedBox(height: Gap.xl + 56 + MediaQuery.paddingOf(context).bottom)),
               ],
             ),
+      ),
     );
   }
 }

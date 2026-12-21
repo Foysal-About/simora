@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../app.dart';
 import '../../core/theme.dart';
+import '../../services/order_alerts.dart';
 import '../../state/settings_controller.dart';
 import '../../state/shopping_controller.dart';
 import '../../widgets/common.dart';
@@ -63,6 +64,19 @@ class SettingsScreen extends StatelessWidget {
             onChanged: (v) {
               settings.setHaptics(v);
               if (v) haptic(context);
+            },
+          ),
+          SwitchListTile(
+            secondary: const Icon(LucideIcons.bellRing, size: 20),
+            title: const Text('Order notifications'),
+            subtitle: const Text('Alerts for simulated delivery updates, even when the app is closed'),
+            value: settings.orderAlerts,
+            onChanged: (v) async {
+              haptic(context);
+              settings.setOrderAlerts(v);
+              if (!v) return;
+              final granted = await context.read<OrderAlerts>().requestPermission();
+              if (!granted && context.mounted) toast(context, 'Enable notifications for Simora in system settings');
             },
           ),
           ListTile(

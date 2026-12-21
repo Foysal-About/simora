@@ -35,6 +35,7 @@ class InvoiceScreen extends StatelessWidget {
       ..writeln('')
       ..writeln('Subtotal: ${money(o.subtotal)}');
     if (o.discount > 0) b.writeln('Discount: -${money(o.discount)}');
+    if (o.pointsUsed > 0) b.writeln('Points redeemed: -${money(o.pointsUsed)}');
     b
       ..writeln('Delivery: ${money(o.shipping)}')
       ..writeln('Total: ${money(o.total)}')
@@ -115,6 +116,7 @@ class InvoiceScreen extends StatelessWidget {
                     const Divider(height: Gap.xl),
                     KV('Subtotal', money(o.subtotal)),
                     if (o.discount > 0) KV('Discount${o.couponCode == null ? '' : ' (${o.couponCode})'}', '-${money(o.discount)}'),
+                    if (o.pointsUsed > 0) KV('Points redeemed (${o.pointsUsed})', '-${money(o.pointsUsed)}'),
                     KV('Delivery', o.shipping == 0 ? 'Free' : money(o.shipping)),
                     const SizedBox(height: Gap.xs),
                     KV('Total', money(o.total), bold: true),

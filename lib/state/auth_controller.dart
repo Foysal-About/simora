@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../core/format.dart';
 import '../data/local_store.dart';
 import '../data/models.dart';
+import 'loyalty.dart';
 
 /// Demo credentials shown on the login screen.
 const demoCustomerEmail = 'demo@simora.app';
@@ -74,6 +75,7 @@ class AuthController extends ChangeNotifier {
       ['Mehedi Karim', 'mehedi@example.com', '01512345678', 'Uttara Sector 7', 'Dhaka'],
       ['Sadia Afrin', 'sadia@example.com', '01312345678', 'Shaheb Bazar', 'Rajshahi'],
     ];
+    _credit(demo, signupBonus, PointsKind.bonus, 'Welcome bonus', at: demo.createdAt);
     users = [admin, demo];
     for (var i = 0; i < others.length; i++) {
       final o = others[i];
@@ -100,6 +102,7 @@ class AuthController extends ChangeNotifier {
     final e = email.trim().toLowerCase();
     if (users.any((u) => u.email == e)) return 'An account with this email already exists';
     final u = _make(name.trim(), e, phone.trim(), password);
+    _credit(u, signupBonus, PointsKind.bonus, 'Welcome bonus');
     users.add(u);
     _currentId = u.id;
     _save();
@@ -167,7 +170,35 @@ class AuthController extends ChangeNotifier {
     _save();
   }
 
+  // -------------------------------------------------------------- loyalty
+
+  void _credit(AppUser u, int delta, PointsKind kind, String reason, {String? orderId, DateTime? at}) {
+    if (delta == 0) return;
+    u.points = (u.points + delta).clamp(0, 1 << 30);
+    u.pointsLog.insert(0, PointsEntry(delta: delta, kind: kind, reason: reason, at: at ?? DateTime.now(), orderId: orderId));
+    if (u.pointsLog.length > 200) u.pointsLog.removeRange(200, u.pointsLog.length);
+  }
+
+  /// System ledger entry (earn on delivery, redeem at checkout, refunds).
+  /// [save] false lets batch callers persist once.
+  void applyPoints(String userId, int delta, PointsKind kind, String reason, {String? orderId, DateTime? at, bool save = true}) {
+    final u = userById(userId);
+    if (u == null) return;
+    _credit(u, delta, kind, reason, orderId: orderId, at: at);
+    if (save) _save();
+  }
+
+  void flush() => _save();
+
   // -------------------------------------------------------------- admin
+
+  void adjustPoints(String userId, int delta, String reason) {
+    _requireAdmin();
+    final u = userById(userId);
+    if (u == null) return;
+    _credit(u, delta, PointsKind.adjust, reason.isEmpty ? 'Adjusted by Simora' : reason);
+    _save();
+  }
 
   void _requireAdmin() {
     if (!isAdmin) throw StateError('Admin permission required');

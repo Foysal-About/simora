@@ -185,6 +185,27 @@ class Address {
       };
 }
 
+enum PointsKind { earn, redeem, refund, reversal, bonus, adjust }
+
+class PointsEntry {
+  final int delta; // + earned/returned, - spent/reversed
+  final PointsKind kind;
+  final String reason;
+  final DateTime at;
+  final String? orderId;
+
+  const PointsEntry({required this.delta, required this.kind, required this.reason, required this.at, this.orderId});
+
+  factory PointsEntry.fromJson(Map<String, dynamic> j) => PointsEntry(
+        delta: j['delta'],
+        kind: PointsKind.values.byName(j['kind']),
+        reason: j['reason'],
+        at: DateTime.parse(j['at']),
+        orderId: j['orderId'],
+      );
+  Map<String, dynamic> toJson() => {'delta': delta, 'kind': kind.name, 'reason': reason, 'at': at.toIso8601String(), 'orderId': orderId};
+}
+
 enum Role { customer, admin }
 
 class AppUser {
@@ -198,6 +219,8 @@ class AppUser {
   bool blocked;
   List<Address> addresses;
   final DateTime createdAt;
+  int points; // current loyalty balance
+  List<PointsEntry> pointsLog; // newest first
 
   AppUser({
     required this.id,
@@ -209,8 +232,14 @@ class AppUser {
     required this.createdAt,
     this.role = Role.customer,
     this.blocked = false,
+    this.points = 0,
     List<Address>? addresses,
-  }) : addresses = addresses ?? [];
+    List<PointsEntry>? pointsLog,
+  })  : addresses = addresses ?? [],
+        pointsLog = pointsLog ?? [];
+
+  /// Total points ever earned (drives tier); redemptions don't lower it.
+  int get lifetimePoints => pointsLog.where((e) => e.kind == PointsKind.earn || e.kind == PointsKind.bonus).fold(0, (s, e) => s + e.delta);
 
   bool get isAdmin => role == Role.admin;
   Address? get defaultAddress =>
@@ -231,6 +260,8 @@ class AppUser {
         createdAt: DateTime.parse(j['createdAt']),
         role: Role.values.byName(j['role'] ?? 'customer'),
         blocked: j['blocked'] ?? false,
+        points: j['points'] ?? 0,
+        pointsLog: [for (final e in j['pointsLog'] ?? const []) PointsEntry.fromJson(e)],
         addresses: [for (final a in j['addresses'] ?? const []) Address.fromJson(a)],
       );
   Map<String, dynamic> toJson() => {
@@ -243,6 +274,8 @@ class AppUser {
         'createdAt': createdAt.toIso8601String(),
         'role': role.name,
         'blocked': blocked,
+        'points': points,
+        'pointsLog': [for (final e in pointsLog) e.toJson()],
         'addresses': [for (final a in addresses) a.toJson()],
       };
 }
@@ -472,6 +505,8 @@ class Order {
   int failedAttempts;
   String? cancelReason;
   String? returnReason;
+  final int pointsUsed; // loyalty points redeemed (1 pt = ৳1)
+  int pointsEarned; // awarded on delivery, reversed on refund
 
   Order({
     required this.id,
@@ -498,9 +533,11 @@ class Order {
     this.failedAttempts = 0,
     this.cancelReason,
     this.returnReason,
+    this.pointsUsed = 0,
+    this.pointsEarned = 0,
   });
 
-  int get total => subtotal - discount + shipping;
+  int get total => subtotal - discount - pointsUsed + shipping;
   int get itemCount => items.fold(0, (s, i) => s + i.qty);
   DateTime? timeOf(OrderStatus s) {
     for (final e in history.reversed) {
@@ -534,6 +571,8 @@ class Order {
         failedAttempts: j['failedAttempts'] ?? 0,
         cancelReason: j['cancelReason'],
         returnReason: j['returnReason'],
+        pointsUsed: j['pointsUsed'] ?? 0,
+        pointsEarned: j['pointsEarned'] ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -561,6 +600,8 @@ class Order {
         'failedAttempts': failedAttempts,
         'cancelReason': cancelReason,
         'returnReason': returnReason,
+        'pointsUsed': pointsUsed,
+        'pointsEarned': pointsEarned,
       };
 }
 
