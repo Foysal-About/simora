@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -86,6 +88,31 @@ Future<String?> pickReason(BuildContext context, String title, List<String> reas
         ),
       ),
     );
+
+// ---------------------------------------------------------------- glass
+
+/// Frosted-glass surface: blurs whatever scrolls behind it.
+/// Use for floating chrome (nav bar, sticky action bars), not for list content:
+/// each instance is a backdrop blur, which is costly inside scrolling grids.
+class Glass extends StatelessWidget {
+  final Widget child;
+  final bool topBorder;
+  const Glass({super.key, required this.child, this.topBorder = true});
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: context.scheme.surface.withValues(alpha: .72),
+              border: topBorder ? Border(top: BorderSide(color: context.colors.border.withValues(alpha: .7))) : null,
+            ),
+            child: child,
+          ),
+        ),
+      );
+}
 
 // ---------------------------------------------------------------- images
 

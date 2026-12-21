@@ -112,7 +112,7 @@ class _OrderList extends StatelessWidget {
             )
           : ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(vertical: Gap.lg),
+              padding: EdgeInsets.fromLTRB(0, Gap.lg, 0, Gap.lg + MediaQuery.paddingOf(context).bottom),
               itemCount: orders.length,
               separatorBuilder: (_, _) => const SizedBox(height: Gap.md),
               itemBuilder: (c, i) => _OrderCard(orders[i]),

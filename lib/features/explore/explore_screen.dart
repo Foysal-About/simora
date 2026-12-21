@@ -109,7 +109,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               )
             else
               ProductSliverGrid(results),
-            const SliverToBoxAdapter(child: SizedBox(height: Gap.xl)),
+            SliverToBoxAdapter(child: SizedBox(height: Gap.xl + MediaQuery.paddingOf(context).bottom)),
           ],
         ),
       ),

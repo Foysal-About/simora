@@ -15,6 +15,7 @@ import 'state/notifications_controller.dart';
 import 'state/orders_controller.dart';
 import 'state/settings_controller.dart';
 import 'state/shopping_controller.dart';
+import 'widgets/common.dart';
 
 /// Selected bottom-nav tab. Screens call `context.read<ShellTab>().go(ShellTab.orders)`.
 class ShellTab extends ValueNotifier<int> {
@@ -88,10 +89,12 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
         if (!didPop) tab.go(ShellTab.home); // Android back: return to Home before exiting
       },
       child: Scaffold(
+        extendBody: true, // tabs scroll under the glass nav bar
         body: IndexedStack(index: tab.value, children: _pages),
-        bottomNavigationBar: DecoratedBox(
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: context.colors.border))),
+        bottomNavigationBar: Glass(
           child: NavigationBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
             selectedIndex: tab.value,
             onDestinationSelected: (i) => tab.go(i),
             labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,

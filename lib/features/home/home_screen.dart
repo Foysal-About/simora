@@ -194,7 +194,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: SectionHeader('Top rated', actionLabel: 'See all', onAction: () => _openList('Top rated', catalog.topRated)),
       ),
       ProductSliverGrid(catalog.topRated.take(20).toList()),
-      const SliverToBoxAdapter(child: SizedBox(height: Gap.xl)),
+      SliverToBoxAdapter(child: SizedBox(height: Gap.xl + MediaQuery.paddingOf(context).bottom)),
     ];
   }
 

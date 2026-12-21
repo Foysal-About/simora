@@ -31,7 +31,7 @@ class AccountScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Account')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: Gap.xxl),
+        padding: EdgeInsets.only(bottom: Gap.xxl + MediaQuery.paddingOf(context).bottom),
         children: [
           if (user == null) const _SignedOutHeader() else _ProfileHeader(user: user),
           if (user != null) ...[

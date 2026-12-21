@@ -113,6 +113,7 @@ class _CartScreenState extends State<CartScreen> {
     final issues = shop.cartIssues;
 
     return Scaffold(
+      extendBody: true,
       appBar: AppBar(title: Text(items.isEmpty ? 'Cart' : 'Cart (${shop.cartCount})')),
       body: items.isEmpty && saved.isEmpty
           ? EmptyState(
@@ -122,57 +123,72 @@ class _CartScreenState extends State<CartScreen> {
               actionLabel: 'Start shopping',
               onAction: () => context.read<ShellTab>().go(ShellTab.home),
             )
-          : ListView(
-              padding: const EdgeInsets.only(bottom: Gap.xl),
-              children: [
-                if (items.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(Gap.xl),
-                    child: Text('No items in your cart. Move something from Saved for later.',
-                        textAlign: TextAlign.center, style: context.text.bodyMedium?.copyWith(color: context.colors.muted)),
-                  ),
-                for (final w in issues)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, 0),
-                    child: Row(children: [
-                      Icon(LucideIcons.triangleAlert, size: 16, color: context.colors.warning),
-                      const SizedBox(width: Gap.sm),
-                      Expanded(child: Text(w, style: TextStyle(color: context.colors.warning, fontSize: 13))),
-                    ]),
-                  ),
-                for (final i in items) _CartLine(item: i),
-                if (items.isNotEmpty) ...[
-                  const SizedBox(height: Gap.md),
-                  PromoField(
-                    controller: _promo,
-                    error: _promoError,
-                    coupon: coupon,
-                    onApply: () => _apply(_promo.text),
-                    onRemove: () => shop.removeCoupon(),
-                    onBrowse: _showCoupons,
-                  ),
-                  const SizedBox(height: Gap.md),
-                  Panel(
-                    child: Column(children: [
-                      KV('Subtotal (${shop.cartCount} items)', money(subtotal)),
-                      if (discount > 0) KV('Discount (${coupon!.code})', '-${money(discount)}', valueColor: context.colors.success),
-                      KV('Shipping (estimate)', shipping == 0 ? 'Free' : money(shipping)),
-                      const Divider(height: Gap.xl),
-                      KV('Total', money(total), bold: true),
-                      const SizedBox(height: 4),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text('Final shipping is calculated at checkout. Free standard delivery over ${money(freeShippingThreshold)}.',
-                            style: context.text.bodySmall),
+          // Builder: reads this Scaffold's MediaQuery, whose bottom padding includes the glass TotalBar (extendBody).
+          : Builder(
+              builder: (context) => ListView(
+                padding: EdgeInsets.only(bottom: Gap.xl + MediaQuery.paddingOf(context).bottom),
+                children: [
+                  if (items.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(Gap.xl),
+                      child: Text(
+                        'No items in your cart. Move something from Saved for later.',
+                        textAlign: TextAlign.center,
+                        style: context.text.bodyMedium?.copyWith(color: context.colors.muted),
                       ),
-                    ]),
-                  ),
+                    ),
+                  for (final w in issues)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, 0),
+                      child: Row(
+                        children: [
+                          Icon(LucideIcons.triangleAlert, size: 16, color: context.colors.warning),
+                          const SizedBox(width: Gap.sm),
+                          Expanded(
+                            child: Text(w, style: TextStyle(color: context.colors.warning, fontSize: 13)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  for (final i in items) _CartLine(item: i),
+                  if (items.isNotEmpty) ...[
+                    const SizedBox(height: Gap.md),
+                    PromoField(
+                      controller: _promo,
+                      error: _promoError,
+                      coupon: coupon,
+                      onApply: () => _apply(_promo.text),
+                      onRemove: () => shop.removeCoupon(),
+                      onBrowse: _showCoupons,
+                    ),
+                    const SizedBox(height: Gap.md),
+                    Panel(
+                      child: Column(
+                        children: [
+                          KV('Subtotal (${shop.cartCount} items)', money(subtotal)),
+                          if (discount > 0)
+                            KV('Discount (${coupon!.code})', '-${money(discount)}', valueColor: context.colors.success),
+                          KV('Shipping (estimate)', shipping == 0 ? 'Free' : money(shipping)),
+                          const Divider(height: Gap.xl),
+                          KV('Total', money(total), bold: true),
+                          const SizedBox(height: 4),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Final shipping is calculated at checkout. Free standard delivery over ${money(freeShippingThreshold)}.',
+                              style: context.text.bodySmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (saved.isNotEmpty) ...[
+                    SectionHeader('Saved for later', subtitle: '${saved.length} item${saved.length > 1 ? 's' : ''}'),
+                    for (final i in saved) _CartLine(item: i, saved: true),
+                  ],
                 ],
-                if (saved.isNotEmpty) ...[
-                  SectionHeader('Saved for later', subtitle: '${saved.length} item${saved.length > 1 ? 's' : ''}'),
-                  for (final i in saved) _CartLine(item: i, saved: true),
-                ],
-              ],
+              ),
             ),
       bottomNavigationBar: items.isEmpty
           ? null
@@ -188,28 +204,28 @@ class TotalBar extends StatelessWidget {
   const TotalBar({super.key, required this.total, required this.label, this.onPressed});
 
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          color: context.scheme.surface,
-          border: Border(top: BorderSide(color: context.colors.border)),
-        ),
-        padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, Gap.md),
-        child: SafeArea(
-          top: false,
-          child: Row(children: [
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Total', style: context.text.bodySmall),
-                Text(money(total), style: context.text.titleMedium?.copyWith(fontSize: 18)),
-              ],
-            ),
-            const SizedBox(width: Gap.lg),
-            Expanded(child: FilledButton(onPressed: onPressed, child: Text(label))),
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) => Glass(
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, Gap.md),
+      child: Row(
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Total', style: context.text.bodySmall),
+              Text(money(total), style: context.text.titleMedium?.copyWith(fontSize: 18)),
+            ],
+          ),
+          const SizedBox(width: Gap.lg),
+          Expanded(
+            child: FilledButton(onPressed: onPressed, child: Text(label)),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _CartLine extends StatelessWidget {
@@ -226,10 +242,15 @@ class _CartLine extends StatelessWidget {
     void undoableRemove() {
       final copy = item;
       shop.remove(copy.key);
-      toast(context, 'Removed ${p.title}', actionLabel: 'Undo', onAction: () {
-        shop.addToCart(p, variant: copy.variant, qty: copy.qty);
-        if (copy.savedForLater) shop.toggleSaveForLater(copy.key);
-      });
+      toast(
+        context,
+        'Removed ${p.title}',
+        actionLabel: 'Undo',
+        onAction: () {
+          shop.addToCart(p, variant: copy.variant, qty: copy.qty);
+          if (copy.savedForLater) shop.toggleSaveForLater(copy.key);
+        },
+      );
     }
 
     return Dismissible(
@@ -255,7 +276,12 @@ class _CartLine extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+                    Text(
+                      p.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                    ),
                     if (item.variant.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(item.variant, style: context.text.bodySmall),
@@ -312,17 +338,23 @@ class _LinkButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => InkWell(
-        borderRadius: BorderRadius.circular(Gap.radiusSm),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 14, color: context.colors.muted),
-            const SizedBox(width: 4),
-            Text(label, style: TextStyle(fontSize: 12.5, color: context.colors.muted, fontWeight: FontWeight.w500)),
-          ]),
-        ),
-      );
+    borderRadius: BorderRadius.circular(Gap.radiusSm),
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: context.colors.muted),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(fontSize: 12.5, color: context.colors.muted, fontWeight: FontWeight.w500),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Reusable promo code panel.
@@ -348,17 +380,22 @@ class PromoField extends StatelessWidget {
     if (coupon != null) {
       return Panel(
         padding: const EdgeInsets.symmetric(horizontal: Gap.lg, vertical: Gap.md),
-        child: Row(children: [
-          Icon(LucideIcons.ticketPercent, color: context.colors.success),
-          const SizedBox(width: Gap.md),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${coupon!.code} applied', style: context.text.titleSmall),
-              Text(coupon!.description, style: context.text.bodySmall),
-            ]),
-          ),
-          IconButton(tooltip: 'Remove promo code', onPressed: onRemove, icon: const Icon(LucideIcons.x, size: 18)),
-        ]),
+        child: Row(
+          children: [
+            Icon(LucideIcons.ticketPercent, color: context.colors.success),
+            const SizedBox(width: Gap.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${coupon!.code} applied', style: context.text.titleSmall),
+                  Text(coupon!.description, style: context.text.bodySmall),
+                ],
+              ),
+            ),
+            IconButton(tooltip: 'Remove promo code', onPressed: onRemove, icon: const Icon(LucideIcons.x, size: 18)),
+          ],
+        ),
       );
     }
     return Padding(
@@ -366,30 +403,32 @@ class PromoField extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                textCapitalization: TextCapitalization.characters,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => onApply(),
-                decoration: InputDecoration(
-                  hintText: 'Promo code',
-                  prefixIcon: const Icon(LucideIcons.tag, size: 18),
-                  errorText: error,
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  textCapitalization: TextCapitalization.characters,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => onApply(),
+                  decoration: InputDecoration(
+                    hintText: 'Promo code',
+                    prefixIcon: const Icon(LucideIcons.tag, size: 18),
+                    errorText: error,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: Gap.sm),
-            SizedBox(
-              height: 48,
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(80, 48)),
-                onPressed: onApply,
-                child: const Text('Apply'),
+              const SizedBox(width: Gap.sm),
+              SizedBox(
+                height: 48,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(80, 48)),
+                  onPressed: onApply,
+                  child: const Text('Apply'),
+                ),
               ),
-            ),
-          ]),
+            ],
+          ),
           if (onBrowse != null)
             TextButton.icon(
               onPressed: onBrowse,
