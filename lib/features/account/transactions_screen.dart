@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../state/auth_controller.dart';
 import '../../state/orders_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/payment_logo.dart';
 import '../orders/order_detail_screen.dart';
 
 enum _Filter { all, payments, refunds, failed }
@@ -159,12 +160,7 @@ class _TxnTile extends StatelessWidget {
     return ListTile(
       onTap: () => _showReceipt(context, t),
       contentPadding: const EdgeInsets.symmetric(horizontal: Gap.lg, vertical: Gap.xs),
-      leading: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(color: walletColor(t.method).withValues(alpha: .1), borderRadius: BorderRadius.circular(Gap.radiusSm)),
-        child: Icon(paymentIcon(t.method), size: 18, color: t.method == PaymentMethod.cod || t.method == PaymentMethod.card ? context.scheme.onSurface : walletColor(t.method)),
-      ),
+      leading: PaymentLogo(t.method, size: 40),
       title: Text(_txnTitle(t), style: context.text.titleSmall, overflow: TextOverflow.ellipsis),
       subtitle: Text('${t.orderId ?? 'No order'} · ${dateTime(t.at)}', style: context.text.bodySmall, overflow: TextOverflow.ellipsis),
       trailing: Column(

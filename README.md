@@ -31,4 +31,6 @@ The admin console is under **Account → Admin console** when signed in as admin
 - **Delivery map:** order tracking shows a drawn, simulated city map with the rider moving along the route. No map SDK or network is used.
 - **Reset:** Account → Settings → Reset demo data, or the Admin console.
 
+Payment logos in `assets/brands/` are trademarks of bKash, Nagad, Visa and Mastercard, used only to label payment options in this demo.
+
 Simora is intentionally backend-free: no servers, APIs or cloud databases.

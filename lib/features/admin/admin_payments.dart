@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../state/auth_controller.dart';
 import '../../state/orders_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/payment_logo.dart';
 import 'admin_common.dart';
 import 'admin_orders.dart';
 
@@ -84,7 +85,7 @@ class _TxnTile extends StatelessWidget {
     final color = failed ? context.scheme.error : (refund ? context.colors.warning : context.colors.success);
     return ListTile(
       onTap: () => showAppSheet(context, builder: (_) => _TxnDetail(t)),
-      leading: CircleAvatar(backgroundColor: color.withValues(alpha: .12), child: Icon(paymentIcon(t.method), size: 18, color: color)),
+      leading: PaymentLogo(t.method, size: 40),
       title: Text('${refund ? 'Refund' : 'Payment'} · ${t.method.label}', maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text('${t.orderId ?? 'No order'} · ${dateTime(t.at)}', maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: Column(

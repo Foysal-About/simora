@@ -12,6 +12,7 @@ import '../../state/orders_controller.dart';
 import '../../state/shopping_controller.dart';
 import '../../widgets/auth_gate.dart';
 import '../../widgets/common.dart';
+import '../../widgets/payment_logo.dart';
 import '../account/address_screens.dart';
 import '../cart/cart_screen.dart';
 import 'order_success_screen.dart';
@@ -291,16 +292,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   _OptionCard(
                     selected: _payment == m,
                     onTap: () => setState(() => _payment = m),
-                    leading: m == PaymentMethod.bkash || m == PaymentMethod.nagad
-                        ? Container(
-                            width: 28,
-                            height: 28,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: walletColor(m), borderRadius: BorderRadius.circular(6)),
-                            child: Text(m.label[0], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                          )
-                        : null,
+                    leading: PaymentLogo(m),
                     icon: paymentIcon(m),
+                    trailing: m == PaymentMethod.card ? const CardBrands() : null,
                     title: m.label,
                     subtitle: switch (m) {
                       PaymentMethod.cod => 'Pay when your order arrives',

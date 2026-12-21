@@ -12,6 +12,7 @@ import '../../state/loyalty.dart';
 import '../../state/orders_controller.dart';
 import '../../state/shopping_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/payment_logo.dart';
 import '../product/product_screen.dart';
 import 'delivery_map.dart';
 import 'invoice_screen.dart';
@@ -115,7 +116,7 @@ class OrderDetailScreen extends StatelessWidget {
             Panel(
               child: Column(children: [
                 Row(children: [
-                  Icon(paymentIcon(o.payment), size: 20),
+                  PaymentLogo(o.payment, size: 32),
                   const SizedBox(width: Gap.md),
                   Expanded(child: Text(o.payment.label, style: context.text.titleSmall)),
                   _PaymentPill(o.paymentStatus),

@@ -139,7 +139,7 @@ void main() {
       failures.add('${s.split('\n').first} $loc');
     };
 
-    Future<void> check(String name, Widget screen) async {
+    Future<void> check(String name, Widget screen, {Future<void> Function()? prepare}) async {
       final before = failures.length;
       await tester.pumpWidget(RepaintBoundary(key: const ValueKey('shot'), child: MultiProvider(
         providers: [
@@ -165,6 +165,7 @@ void main() {
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 400));
       }
+      if (prepare != null) await prepare();
       final shots = Platform.environment['SIMORA_SHOTS'];
       if (shots != null) {
         final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
@@ -209,6 +210,23 @@ void main() {
     await check('OrderSuccess', OrderSuccessScreen(orderId: o.id));
     await check('Checkout', const CheckoutScreen());
     await check('Wallet', const WalletPaymentScreen(method: PaymentMethod.bkash, amount: 1234));
+    await check('WalletNagad', const WalletPaymentScreen(method: PaymentMethod.nagad, amount: 1234), prepare: () async {
+      // Asset images decode asynchronously; let them finish so the capture shows them.
+      // Screenshot mode only: real async also lets pending network images fail loudly.
+      if (Platform.environment['SIMORA_SHOTS'] == null) return;
+      await tester.runAsync(() async {
+        for (final el in find.byType(Image).evaluate()) {
+          final img = (el.widget as Image).image;
+          if (img is AssetImage || img is ResizeImage) await precacheImage(img, el);
+        }
+      });
+      await tester.pump();
+    });
+    await check('CheckoutPayment', const CheckoutScreen(), prepare: () async {
+      await tester.scrollUntilVisible(find.text('Cash on Delivery'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 120));
+      await tester.pump(const Duration(milliseconds: 300));
+    });
     await check('Wishlist', const WishlistScreen());
     await check('Recent', const RecentlyViewedScreen());
     await check('Addresses', const AddressListScreen());

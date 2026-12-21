@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../widgets/common.dart';
+import '../../widgets/payment_logo.dart';
 
 /// Outcome of a simulated payment. Never contains full card numbers or PINs.
 class PaymentResult {
@@ -117,7 +118,8 @@ class _CardSheetState extends State<_CardSheet> {
                   children: [
                     for (final e in _testCards.entries)
                       ActionChip(
-                        label: Text('${e.value.brand} ${e.key.substring(12)} · ${e.value.hint}'),
+                        avatar: CardBrandLogo(e.value.brand, height: 10),
+                        label: Text('${e.key.substring(12)} · ${e.value.hint}'),
                         onPressed: _processing
                             ? null
                             : () {
@@ -136,7 +138,21 @@ class _CardSheetState extends State<_CardSheet> {
                   enabled: !_processing,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(16), _CardNumberFormatter()],
-                  decoration: const InputDecoration(labelText: 'Card number', prefixIcon: Icon(LucideIcons.creditCard, size: 18)),
+                  decoration: InputDecoration(
+                    labelText: 'Card number',
+                    prefixIcon: const Icon(LucideIcons.creditCard, size: 18),
+                    // Detected brand logo, updated as the number is typed.
+                    suffixIcon: ValueListenableBuilder(
+                      valueListenable: _number,
+                      builder: (_, v, _) {
+                        final brand = CardBrandLogo.brandOf(v.text.replaceAll(' ', ''));
+                        return brand == null
+                            ? const SizedBox.shrink()
+                            : Padding(padding: const EdgeInsets.only(right: Gap.md), child: CardBrandLogo(brand, height: 14));
+                      },
+                    ),
+                    suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+                  ),
                   validator: _validateNumber,
                 ),
                 const SizedBox(height: Gap.md),
@@ -305,6 +321,8 @@ class _WalletPaymentScreenState extends State<WalletPaymentScreen> {
         appBar: AppBar(
           backgroundColor: _brand,
           foregroundColor: Colors.white,
+          // Theme title style sets its own colour; force white on the brand bar.
+          titleTextStyle: context.text.titleMedium?.copyWith(color: Colors.white, fontSize: 17),
           title: Text('${widget.method.label} Payment'),
           leading: IconButton(
             tooltip: 'Cancel payment',
@@ -331,16 +349,19 @@ class _WalletPaymentScreenState extends State<WalletPaymentScreen> {
                   ),
                 ]),
               ),
+              // Wordmark on white, as on the provider's own checkout page.
+              Container(
+                width: double.infinity,
+                color: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: Gap.lg),
+                alignment: Alignment.center,
+                child: WalletLogo(widget.method, height: 44),
+              ),
+              Divider(height: 1, color: _brand.withValues(alpha: .25)),
               Padding(
                 padding: const EdgeInsets.all(Gap.lg),
                 child: Row(children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: _brand, borderRadius: BorderRadius.circular(Gap.radius)),
-                    child: Text(widget.method.label[0], style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-                  ),
+                  PaymentLogo(widget.method, size: 48),
                   const SizedBox(width: Gap.md),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
