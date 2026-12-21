@@ -1,0 +1,33 @@
+# Simora
+
+Demo marketplace app built with Flutter. Everything is simulated: no real payments, no real deliveries.
+
+## Run
+
+```
+flutter pub get
+flutter run
+```
+
+Product images load from `cdn.dummyjson.com`, so the device needs internet.
+
+## Demo accounts
+
+| Role     | Email              | Password    |
+|----------|--------------------|-------------|
+| Customer | demo@simora.app    | demo1234    |
+| Admin    | admin@simora.app   | admin1234   |
+
+The admin console is under **Account → Admin console** when signed in as admin.
+
+## How it works
+
+- **Local-first.** All data lives on the device (`lib/data/local_store.dart`, JSON files in app documents). The seed catalog is `assets/data/catalog.json`.
+- **State:** `provider` + `ChangeNotifier` controllers in `lib/state/`. Screens are in `lib/features/`, shared widgets in `lib/widgets/`.
+- **Delivery simulation:** `lib/state/delivery_engine.dart` derives order progress from timestamps and the admin-configured step intervals. When the app reopens, missed steps are applied with their original scheduled times, so orders keep moving while the app is closed.
+- **Payments:** card checkout accepts only test cards (`4242 4242 4242 4242` succeeds, `4000 0000 0000 0002` is declined). bKash/Nagad are mock gateway screens with a demo verification code. Nothing is charged and card numbers are not stored.
+- **Reset:** Account → Settings → Reset demo data, or the Admin console.
+
+## Moving to a real backend
+
+Controllers in `lib/state/` are the only code that touches `LocalStore`. To add a server, replace those calls with API calls, and move `advanceOrder` to a server-side scheduler.
